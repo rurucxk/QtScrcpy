@@ -182,6 +182,10 @@ set(QC_UI_SOURCES
     ui/dialog.cpp
     ui/dialog.h
     ui/dialog.ui
+    ui/encoderpreset.h
+    ui/encoderpreset.cpp
+    ui/presetconfigdialog.h
+    ui/presetconfigdialog.cpp
     render/qyuvopenglwidget.h
     render/qyuvopenglwidget.cpp
 )
@@ -200,6 +204,8 @@ set(QC_UTIL_SOURCES
     util/config.cpp
     util/mousetap/mousetap.h
     util/mousetap/mousetap.cpp
+    util/singleinstance.h
+    util/singleinstance.cpp
 )
 if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
     set(QC_UTIL_SOURCES ${QC_UTIL_SOURCES} 

@@ -1,8 +1,12 @@
 ﻿#include <QDebug>
 #include <QAbstractItemView>
+#include <QDesktopServices>
 #include <QCheckBox>
+#include <QDir>
 #include <QFile>
 #include <QFileDialog>
+#include <QFrame>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -15,11 +19,16 @@
 #include <QRegularExpression>
 #include <QSizePolicy>
 #include <QScreen>
+#include <QScrollArea>
+#include <QSet>
+#include <QStandardPaths>
 #include <QStyledItemDelegate>
+#include <QSpinBox>
 #include <QTabWidget>
 #include <QTime>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <QUrl>
 
 #include "config.h"
 #include "dialog.h"
@@ -32,6 +41,7 @@
 #endif
 
 QString s_keyMapPath = "";
+QString s_defaultKeyMapPath = "";
 
 namespace {
 class ComboBoxItemDelegate final : public QStyledItemDelegate
@@ -52,17 +62,48 @@ const QString &getKeyMapPath()
 {
     if (s_keyMapPath.isEmpty()) {
         s_keyMapPath = QString::fromLocal8Bit(qgetenv("QTSCRCPY_KEYMAP_PATH"));
-        QFileInfo fileInfo(s_keyMapPath);
-        if (s_keyMapPath.isEmpty() || !fileInfo.isDir()) {
-            s_keyMapPath = QCoreApplication::applicationDirPath() + "/keymap";
+        if (s_keyMapPath.isEmpty()) {
+            s_keyMapPath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/keymap";
+        }
+        if (!QDir().mkpath(s_keyMapPath)) {
+            qWarning() << "Failed to create keymap directory:" << s_keyMapPath;
         }
     }
     return s_keyMapPath;
 }
 
+const QString &getDefaultKeyMapPath()
+{
+    if (s_defaultKeyMapPath.isEmpty()) {
+        s_defaultKeyMapPath = QString::fromLocal8Bit(qgetenv("QTSCRCPY_DEFAULT_KEYMAP_PATH"));
+        if (s_defaultKeyMapPath.isEmpty()) {
+            s_defaultKeyMapPath = QCoreApplication::applicationDirPath() + "/keymap";
+        }
+    }
+    return s_defaultKeyMapPath;
+}
+
+void initializeKeyMapDirectory()
+{
+    const QDir defaultDir(getDefaultKeyMapPath());
+    const QDir userDir(getKeyMapPath());
+    if (!defaultDir.exists() || !userDir.exists()) {
+        return;
+    }
+
+    const QFileInfoList defaults = defaultDir.entryInfoList(QStringList() << "*.json", QDir::Files);
+    for (const QFileInfo &fileInfo : defaults) {
+        const QString userFile = userDir.filePath(fileInfo.fileName());
+        if (!QFileInfo::exists(userFile) && !QFile::copy(fileInfo.filePath(), userFile)) {
+            qWarning() << "Failed to copy default keymap to:" << userFile;
+        }
+    }
+}
+
 Dialog::Dialog(QWidget *parent) : QWidget(parent), ui(new Ui::Widget)
 {
     ui->setupUi(this);
+    initializeKeyMapDirectory();
     initUI();
 
     updateBootConfig(true);
@@ -198,6 +239,14 @@ void Dialog::initUI()
 
     ui->bitRateEdit->setValidator(new QIntValidator(1, 99999, this));
 
+    ui->presetConfigBtn->setVisible(false);
+
+    // Populate the codec-mode combo. Index 0 is the static "Default (Auto)"
+    // item from the .ui; every registered encoder preset is appended below it.
+    for (const EncoderPreset &preset : EncoderPresetRegistry::all()) {
+        ui->codecModeBox->addItem(preset.displayName);
+    }
+
     ui->maxSizeBox->addItem("640");
     ui->maxSizeBox->addItem("720");
     ui->maxSizeBox->addItem("1080");
@@ -257,6 +306,7 @@ void Dialog::initUI()
     auto *configTabs = new QTabWidget(ui->rightWidget);
     auto *startConfigPage = new QWidget(configTabs);
     auto *advancedDisplayPage = new QWidget(configTabs);
+    auto *advancedConfigPage = new QWidget(configTabs);
     auto *startConfigLayout = new QVBoxLayout(startConfigPage);
     auto *advancedDisplayLayout = new QVBoxLayout(advancedDisplayPage);
     startConfigLayout->setContentsMargins(0, 0, 0, 0);
@@ -273,15 +323,16 @@ void Dialog::initUI()
     ui->verticalLayout_5->addWidget(ui->usbGroupBox);
     ui->verticalLayout_5->addWidget(ui->wirelessGroupBox);
     startConfigLayout->addWidget(ui->configGroupBox);
-    startConfigLayout->addStretch();
+    startConfigLayout->addWidget(ui->adbGroupBox);
+    startConfigLayout->addWidget(ui->outEdit, 1);
     advancedDisplayLayout->addWidget(m_advancedDisplayGroup);
     advancedDisplayLayout->addStretch();
+    initAdvancedConfigUi(advancedConfigPage);
     configTabs->addTab(startConfigPage, tr("Start Config"));
     configTabs->addTab(advancedDisplayPage, tr("Advanced Display"));
-    configTabs->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    configTabs->addTab(advancedConfigPage, tr("Advanced Config"));
+    configTabs->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
     ui->verticalLayout_6->addWidget(configTabs);
-    ui->verticalLayout_6->addWidget(ui->adbGroupBox);
-    ui->verticalLayout_6->addWidget(ui->outEdit);
 
     ui->leftWidget->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Preferred);
     ui->leftWidget->setMinimumWidth(0);
@@ -306,9 +357,7 @@ void Dialog::initUI()
     ui->verticalLayout_5->setStretch(2, 0);
     ui->verticalLayout_5->setStretch(3, 0);
     ui->verticalLayout_4->setStretch(2, 1);
-    ui->verticalLayout_6->setStretch(0, 0);
-    ui->verticalLayout_6->setStretch(1, 0);
-    ui->verticalLayout_6->setStretch(2, 1);
+    ui->verticalLayout_6->setStretch(0, 1);
 }
 
 void Dialog::initAdvancedDisplayUi()
@@ -317,6 +366,7 @@ void Dialog::initAdvancedDisplayUi()
     m_advancedDisplayGroup->setCheckable(true);
     m_advancedDisplayGroup->setChecked(false);
     auto *layout = new QFormLayout(m_advancedDisplayGroup);
+    layout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
 
     m_displayModeBox = new QComboBox(m_advancedDisplayGroup);
     m_displayModeBox->addItem(tr("Primary display"));
@@ -369,8 +419,155 @@ void Dialog::initAdvancedDisplayUi()
 
     connect(m_displayModeBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &Dialog::updateAdvancedDisplayUi);
     connect(m_flexDisplayCheck, &QCheckBox::toggled, this, &Dialog::updateAdvancedDisplayUi);
-    connect(m_refreshAppsBtn, &QPushButton::clicked, this, &Dialog::on_refreshAppsBtn_clicked);
+    connect(m_refreshAppsBtn, &QPushButton::clicked, this, &Dialog::refreshApps);
     updateAdvancedDisplayUi();
+}
+
+void Dialog::initAdvancedConfigUi(QWidget *parent)
+{
+    auto *pageLayout = new QVBoxLayout(parent);
+    pageLayout->setContentsMargins(0, 0, 0, 0);
+    auto *scrollArea = new QScrollArea(parent);
+    scrollArea->setWidgetResizable(true);
+    scrollArea->setFrameShape(QFrame::NoFrame);
+    auto *content = new QWidget(scrollArea);
+    auto *contentLayout = new QVBoxLayout(content);
+    contentLayout->setContentsMargins(0, 0, 0, 0);
+
+    auto *group = new QGroupBox(tr("Application configuration"), content);
+    auto *layout = new QFormLayout(group);
+    layout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+
+    m_configLanguageBox = new QComboBox(group);
+    m_configLanguageBox->addItem(tr("Automatic"), "Auto");
+    m_configLanguageBox->addItem("简体中文", "zh_CN");
+    m_configLanguageBox->addItem("English", "en_US");
+    m_configLanguageBox->addItem("日本語", "ja_JP");
+    m_configLanguageBox->addItem("한국어", "ko_KR");
+    layout->addRow(tr("Language"), m_configLanguageBox);
+
+    m_configTitleEdit = new QLineEdit(group);
+    layout->addRow(tr("Window title"), m_configTitleEdit);
+
+    m_configPushPathEdit = new QLineEdit(group);
+    m_configPushPathEdit->setPlaceholderText("/sdcard/");
+    layout->addRow(tr("Push file path"), m_configPushPathEdit);
+
+    m_configMaxFpsSpin = new QSpinBox(group);
+    m_configMaxFpsSpin->setRange(0, 1000);
+    m_configMaxFpsSpin->setSpecialValueText(tr("Unlimited"));
+    layout->addRow(tr("Maximum FPS"), m_configMaxFpsSpin);
+
+    m_configRenderExpiredCheck = new QCheckBox(tr("Render expired video frames"), group);
+    layout->addRow(m_configRenderExpiredCheck);
+
+    m_configOpenGlBox = new QComboBox(group);
+    m_configOpenGlBox->addItem(tr("Automatic"), -1);
+    m_configOpenGlBox->addItem(tr("Software OpenGL"), 0);
+    m_configOpenGlBox->addItem(tr("OpenGL ES"), 1);
+    m_configOpenGlBox->addItem(tr("Desktop OpenGL"), 2);
+    m_configOpenGlBox->setToolTip(tr("Takes effect after restarting QtScrcpy."));
+    layout->addRow(tr("OpenGL backend"), m_configOpenGlBox);
+
+    m_configServerPathEdit = new QLineEdit(group);
+    m_configServerPathEdit->setPlaceholderText("/data/local/tmp/scrcpy-server.jar");
+    layout->addRow(tr("Device server path"), m_configServerPathEdit);
+
+    m_configAdbPathEdit = new QLineEdit(group);
+    m_configAdbPathEdit->setPlaceholderText(tr("Use bundled ADB"));
+    layout->addRow(tr("ADB executable"), m_configAdbPathEdit);
+
+    m_configCodecOptionsEdit = new QLineEdit(group);
+    m_configCodecOptionsEdit->setPlaceholderText("profile=1,level=2");
+    layout->addRow(tr("Codec options"), m_configCodecOptionsEdit);
+
+    m_configCodecNameEdit = new QLineEdit(group);
+    m_configCodecNameEdit->setPlaceholderText("OMX.qcom.video.encoder.avc");
+    layout->addRow(tr("Codec name"), m_configCodecNameEdit);
+
+    m_configLogLevelBox = new QComboBox(group);
+    m_configLogLevelBox->addItem("verbose", "verbose");
+    m_configLogLevelBox->addItem("debug", "debug");
+    m_configLogLevelBox->addItem("info", "info");
+    m_configLogLevelBox->addItem("warn", "warn");
+    m_configLogLevelBox->addItem("error", "error");
+    layout->addRow(tr("Log level"), m_configLogLevelBox);
+
+    auto *buttons = new QHBoxLayout();
+    auto *openConfigButton = new QPushButton(tr("Open Config Directory"), group);
+    auto *openKeymapButton = new QPushButton(tr("Open Keymap Directory"), group);
+    auto *saveButton = new QPushButton(tr("Save"), group);
+    buttons->addWidget(openConfigButton);
+    buttons->addWidget(openKeymapButton);
+    buttons->addStretch();
+    buttons->addWidget(saveButton);
+    layout->addRow(buttons);
+
+    contentLayout->addWidget(group);
+    contentLayout->addStretch();
+    scrollArea->setWidget(content);
+    pageLayout->addWidget(scrollArea);
+
+    connect(openConfigButton, &QPushButton::clicked, this, [this] {
+        openUserDirectory(Config::getInstance().getConfigDirectory());
+    });
+    connect(openKeymapButton, &QPushButton::clicked, this, [this] {
+        openUserDirectory(getKeyMapPath());
+    });
+    connect(saveButton, &QPushButton::clicked, this, &Dialog::saveAdvancedConfig);
+    loadAdvancedConfig();
+}
+
+void Dialog::loadAdvancedConfig()
+{
+    Config &config = Config::getInstance();
+    m_configLanguageBox->setCurrentIndex(qMax(0, m_configLanguageBox->findData(config.getLanguage())));
+    m_configTitleEdit->setText(config.getTitle());
+    m_configPushPathEdit->setText(config.getPushFilePath());
+    m_configMaxFpsSpin->setValue(qBound(0, config.getMaxFps(), m_configMaxFpsSpin->maximum()));
+    m_configRenderExpiredCheck->setChecked(config.getRenderExpiredFrames() != 0);
+    m_configOpenGlBox->setCurrentIndex(qMax(0, m_configOpenGlBox->findData(config.getDesktopOpenGL())));
+    m_configServerPathEdit->setText(config.getServerPath());
+    m_configAdbPathEdit->setText(config.getAdbPath());
+    m_configCodecOptionsEdit->setText(config.getCodecOptions());
+    m_configCodecNameEdit->setText(config.getCodecName());
+    m_configLogLevelBox->setCurrentIndex(qMax(0, m_configLogLevelBox->findData(config.getLogLevel())));
+}
+
+void Dialog::saveAdvancedConfig()
+{
+    QString pushPath = m_configPushPathEdit->text().trimmed();
+    if (!pushPath.isEmpty() && !pushPath.endsWith('/')) {
+        pushPath += '/';
+    }
+
+    QMap<QString, QVariant> values;
+    values.insert("Language", m_configLanguageBox->currentData());
+    values.insert("WindowTitle", m_configTitleEdit->text().trimmed());
+    values.insert("PushFilePath", pushPath);
+    values.insert("MaxFps", m_configMaxFpsSpin->value());
+    values.insert("RenderExpiredFrames", m_configRenderExpiredCheck->isChecked() ? 1 : 0);
+    values.insert("UseDesktopOpenGL", m_configOpenGlBox->currentData());
+    values.insert("ServerPath", m_configServerPathEdit->text().trimmed());
+    values.insert("AdbPath", m_configAdbPathEdit->text().trimmed());
+    values.insert("CodecOptions", m_configCodecOptionsEdit->text().trimmed());
+    values.insert("CodecName", m_configCodecNameEdit->text().trimmed());
+    values.insert("LogLevel", m_configLogLevelBox->currentData());
+
+    if (!Config::getInstance().updateCommonConfig(values)) {
+        QMessageBox::warning(this, tr("Save failed"), tr("Unable to save config.ini."));
+        return;
+    }
+    m_configPushPathEdit->setText(pushPath);
+    QMessageBox::information(this, tr("Configuration saved"),
+                             tr("The settings were saved to config.ini. Restart QtScrcpy for all changes to take effect."));
+}
+
+void Dialog::openUserDirectory(const QString &path)
+{
+    if (!QDir().mkpath(path) || !QDesktopServices::openUrl(QUrl::fromLocalFile(path))) {
+        QMessageBox::warning(this, tr("Open directory failed"), path);
+    }
 }
 
 void Dialog::updateAdvancedDisplayUi()
@@ -422,7 +619,14 @@ void Dialog::updateBootConfig(bool toView)
         ui->useSingleModeCheck->setChecked(config.simpleMode);
         ui->autoUpdatecheckBox->setChecked(config.autoUpdateDevice);
         ui->showToolbar->setChecked(config.showToolbar);
+        ui->quitOnCloseCheck->setChecked(config.quitOnClose);
         ui->decodeModeBox->setCurrentIndex(config.decodeMode);
+        ui->codecModeBox->setCurrentIndex(config.codecModeIndex);
+
+        // Restore encoder preset dialog state (if dialog was previously opened)
+        if (m_presetDialog) {
+            m_presetDialog->setLevel(config.presetLevel);
+        }
         ui->videoSourceBox->setCurrentIndex(config.videoSource);
         ui->cameraFacingBox->setCurrentIndex(qBound(0, config.cameraFacing, 1));
         if (m_advancedDisplayGroup) {
@@ -441,7 +645,7 @@ void Dialog::updateBootConfig(bool toView)
         }
         updateVideoSourceUi();
     } else {
-        UserBootConfig config;
+        UserBootConfig config = Config::getInstance().getUserBootConfig();
 
         config.bitRate = getBitRate();
         config.maxSizeIndex = ui->maxSizeBox->currentIndex();
@@ -459,7 +663,15 @@ void Dialog::updateBootConfig(bool toView)
         config.simpleMode = ui->useSingleModeCheck->isChecked();
         config.autoUpdateDevice = ui->autoUpdatecheckBox->isChecked();
         config.showToolbar = ui->showToolbar->isChecked();
+        config.quitOnClose = ui->quitOnCloseCheck->isChecked();
         config.decodeMode = ui->decodeModeBox->currentIndex();
+        config.codecModeIndex = ui->codecModeBox->currentIndex();
+
+        // Save encoder preset dialog state (if opened)
+        if (m_presetDialog) {
+            config.presetLevel = m_presetDialog->selectedLevel();
+        }
+
         config.videoSource = ui->videoSourceBox->currentIndex();
         config.cameraFacing = qMin(ui->cameraFacingBox->currentIndex(), 1);
         if (m_advancedDisplayGroup) {
@@ -519,6 +731,9 @@ QString Dialog::getGameScript(const QString &fileName)
     }
 
     QFile loadFile(getKeyMapPath() + "/" + fileName);
+    if (!loadFile.exists()) {
+        loadFile.setFileName(getDefaultKeyMapPath() + "/" + fileName);
+    }
     if (!loadFile.open(QIODevice::ReadOnly)) {
         outLog("open file failed:" + fileName, true);
         return "";
@@ -542,8 +757,26 @@ void Dialog::slotActivated(QSystemTrayIcon::ActivationReason reason)
     }
 }
 
+void Dialog::bringToFront()
+{
+    show();
+    setWindowState((windowState() & ~Qt::WindowMinimized) | Qt::WindowActive);
+    raise();
+    activateWindow();
+}
+
 void Dialog::closeEvent(QCloseEvent *event)
 {
+    if (ui->quitOnCloseCheck->isChecked()) {
+        // The user opted out of the system tray: closing the window quits the app.
+        // Ignore the event (instead of accepting it) so WA_DeleteOnClose does not
+        // delete this dialog here; main() deletes it after the event loop returns.
+        m_hideIcon->hide();
+        event->ignore();
+        qApp->quit();
+        return;
+    }
+
     this->hide();
     if (!Config::getInstance().getTrayMessageShown()) {
         Config::getInstance().setTrayMessageShown(true);
@@ -628,8 +861,31 @@ void Dialog::on_startServerBtn_clicked()
     params.pushFilePath = Config::getInstance().getPushFilePath();
     params.gameScript = camera ? QString() : getGameScript(ui->gameBox->currentText());
     params.logLevel = Config::getInstance().getLogLevel();
-    params.codecOptions = Config::getInstance().getCodecOptions();
-    params.codecName = Config::getInstance().getCodecName();
+    // Apply an encoder preset (when a preset mode is selected) or the ini default.
+    const int codecModeIndex = ui->codecModeBox->currentIndex();
+    if (codecModeIndex > 0) {
+        const EncoderPreset &preset = EncoderPresetRegistry::all().at(codecModeIndex - 1);
+        // Restore from the open dialog's selection, or fall back to the saved tier.
+        int level = 1;
+        if (m_presetDialog) {
+            level = m_presetDialog->selectedLevel();
+        } else {
+            level = Config::getInstance().getUserBootConfig().presetLevel;
+        }
+        QString codecOptions;
+        quint32 bitRate = 0;
+        preset.buildParams(level, codecOptions, bitRate);
+        params.codecOptions = codecOptions;
+        if (!preset.codecName.isEmpty()) {
+            params.codecName = preset.codecName;
+        }
+        if (bitRate > 0) {
+            params.bitRate = bitRate;
+        }
+    } else {
+        params.codecOptions = Config::getInstance().getCodecOptions();
+        params.codecName = Config::getInstance().getCodecName();
+    }
     params.scid = QRandomGenerator::global()->bounded(1, 10000) & 0x7FFFFFFF;
     params.decodeMode = ui->decodeModeBox->currentIndex();
     // Disabled widgets may remain checked from persisted settings. Advanced
@@ -778,7 +1034,7 @@ void Dialog::on_refreshCameraBtn_clicked()
     pushAdb->push(serial, getServerPath(), Config::getInstance().getServerPath());
 }
 
-void Dialog::on_refreshAppsBtn_clicked()
+void Dialog::refreshApps()
 {
     const QString serial = ui->serialBox->currentText().trimmed();
     if (serial.isEmpty()) {
@@ -1110,18 +1366,23 @@ void Dialog::on_stopAllServerBtn_clicked()
 void Dialog::on_refreshGameScriptBtn_clicked()
 {
     ui->gameBox->clear();
-    QDir dir(getKeyMapPath());
-    if (!dir.exists()) {
+    initializeKeyMapDirectory();
+    const QDir userDir(getKeyMapPath());
+    const QDir defaultDir(getDefaultKeyMapPath());
+    if (!userDir.exists() && !defaultDir.exists()) {
         outLog("keymap directory not find", true);
         return;
     }
-    dir.setFilter(QDir::Files | QDir::NoSymLinks);
-    QFileInfoList list = dir.entryInfoList();
-    QFileInfo fileInfo;
-    int size = list.size();
-    for (int i = 0; i < size; ++i) {
-        fileInfo = list.at(i);
-        ui->gameBox->addItem(fileInfo.fileName());
+    QSet<QString> fileNames;
+    const QList<QDir> directories {userDir, defaultDir};
+    for (const QDir &dir : directories) {
+        const QFileInfoList list = dir.entryInfoList(QStringList() << "*.json", QDir::Files | QDir::NoSymLinks);
+        for (const QFileInfo &fileInfo : list) {
+            if (!fileNames.contains(fileInfo.fileName())) {
+                fileNames.insert(fileInfo.fileName());
+                ui->gameBox->addItem(fileInfo.fileName());
+            }
+        }
     }
 }
 
@@ -1323,9 +1584,10 @@ void Dialog::loadIpHistory()
     QStringList ipList = Config::getInstance().getIpHistory();
     ui->deviceIpEdt->clear();
     ui->deviceIpEdt->addItems(ipList);
-    ui->deviceIpEdt->setContentsMargins(0, 0, 0, 0);
 
     if (ui->deviceIpEdt->lineEdit()) {
+        ui->deviceIpEdt->lineEdit()->setFrame(false);
+        ui->deviceIpEdt->lineEdit()->setTextMargins(0, 0, 0, 0);
         ui->deviceIpEdt->lineEdit()->setMaxLength(128);
         ui->deviceIpEdt->lineEdit()->setPlaceholderText("192.168.0.1");
     }
@@ -1365,9 +1627,10 @@ void Dialog::loadPortHistory()
     QStringList portList = Config::getInstance().getPortHistory();
     ui->devicePortEdt->clear();
     ui->devicePortEdt->addItems(portList);
-    ui->devicePortEdt->setContentsMargins(0, 0, 0, 0);
 
     if (ui->devicePortEdt->lineEdit()) {
+        ui->devicePortEdt->lineEdit()->setFrame(false);
+        ui->devicePortEdt->lineEdit()->setTextMargins(0, 0, 0, 0);
         ui->devicePortEdt->lineEdit()->setMaxLength(6);
         ui->devicePortEdt->lineEdit()->setPlaceholderText("5555");
     }
@@ -1400,4 +1663,121 @@ void Dialog::showPortEditMenu(const QPoint &pos)
     menu->addAction(clearHistoryAction);
     menu->exec(ui->devicePortEdt->lineEdit()->mapToGlobal(pos));
     delete menu;
+}
+
+
+void Dialog::on_codecModeBox_currentIndexChanged(int index)
+{
+    // Block signals while updating bitrate to avoid recursive calls
+    ui->bitRateEdit->blockSignals(true);
+    ui->bitRateBox->blockSignals(true);
+
+    const EncoderPreset *preset = nullptr;
+    if (index > 0) {
+        preset = &EncoderPresetRegistry::all().at(index - 1);
+    }
+
+    if (index == 0) {
+        // Default: restore previous settings
+        if (m_prevBitRate == 0) {
+            ui->bitRateEdit->setText("2");
+            ui->bitRateBox->setCurrentText("Mbps");
+        } else if (m_prevBitRate % 1000000 == 0) {
+            ui->bitRateEdit->setText(QString::number(m_prevBitRate / 1000000));
+            ui->bitRateBox->setCurrentText("Mbps");
+        } else {
+            ui->bitRateEdit->setText(QString::number(m_prevBitRate / 1000));
+            ui->bitRateBox->setCurrentText("Kbps");
+        }
+        // Restore previous max size
+        ui->maxSizeBox->setCurrentIndex(m_prevMaxSizeIndex);
+    } else {
+        // Preset mode: save current settings for Default-mode restoration
+        m_prevBitRate = getBitRate();
+        m_prevMaxSizeIndex = ui->maxSizeBox->currentIndex();
+
+        // Sync bitrate & maxSize to match the saved encoder tier
+        UserBootConfig config = Config::getInstance().getUserBootConfig();
+        int level = config.presetLevel;
+        quint32 bitrate = preset->levelBitRate(level);
+        if (bitrate > 0) {
+            if (bitrate % 1000000 == 0) {
+                ui->bitRateEdit->setText(QString::number(bitrate / 1000000));
+                ui->bitRateBox->setCurrentText("Mbps");
+            } else {
+                ui->bitRateEdit->setText(QString::number(bitrate / 1000));
+                ui->bitRateBox->setCurrentText("Kbps");
+            }
+        }
+        int maxSizeIdx = preset->levelMaxSizeIndex(level);
+        if (maxSizeIdx >= 0) {
+            ui->maxSizeBox->setCurrentIndex(maxSizeIdx);
+        }
+    }
+
+    // Show the encoder settings button only for presets with adjustable tiers
+    ui->presetConfigBtn->setVisible(preset && preset->levelCount() >= 2);
+
+    ui->bitRateEdit->blockSignals(false);
+    ui->bitRateBox->blockSignals(false);
+}
+
+void Dialog::on_presetConfigBtn_clicked()
+{
+    const int codecModeIndex = ui->codecModeBox->currentIndex();
+    if (codecModeIndex <= 0) {
+        return;
+    }
+    const EncoderPreset &preset = EncoderPresetRegistry::all().at(codecModeIndex - 1);
+
+    // (Re)create the dialog when the selected preset changes.
+    if (!m_presetDialog || m_presetDialog->presetId() != preset.id) {
+        m_presetDialog = new PresetConfigDialog(preset, this);
+        // Only restore the saved tier on first creation — subsequent opens
+        // preserve the user's last selection in the dialog.
+        UserBootConfig bootConfig = Config::getInstance().getUserBootConfig();
+        m_presetDialog->setLevel(bootConfig.presetLevel);
+
+        // Sync bitrate & maxSize UI in real-time as the user switches tiers.
+        connect(m_presetDialog.data(), &PresetConfigDialog::levelChanged,
+                this, &Dialog::syncPresetLevelToUi);
+    }
+
+    m_presetDialog->exec();
+
+    // Sync after dialog closes — covers the case where the initial tier was
+    // restored via setLevel() above and no levelChanged signal fired.
+    syncPresetLevelToUi();
+}
+
+void Dialog::syncPresetLevelToUi()
+{
+    const int codecModeIndex = ui->codecModeBox->currentIndex();
+    if (codecModeIndex <= 0 || !m_presetDialog) {
+        return;
+    }
+    const EncoderPreset &preset = EncoderPresetRegistry::all().at(codecModeIndex - 1);
+    int level = m_presetDialog->selectedLevel();
+
+    // Update bitrate
+    quint32 bitrate = preset.levelBitRate(level);
+    if (bitrate > 0) {
+        ui->bitRateEdit->blockSignals(true);
+        ui->bitRateBox->blockSignals(true);
+        if (bitrate % 1000000 == 0) {
+            ui->bitRateEdit->setText(QString::number(bitrate / 1000000));
+            ui->bitRateBox->setCurrentText("Mbps");
+        } else {
+            ui->bitRateEdit->setText(QString::number(bitrate / 1000));
+            ui->bitRateBox->setCurrentText("Kbps");
+        }
+        ui->bitRateEdit->blockSignals(false);
+        ui->bitRateBox->blockSignals(false);
+    }
+
+    // Update max size (only when the tier prescribes one)
+    int maxSizeIdx = preset.levelMaxSizeIndex(level);
+    if (maxSizeIdx >= 0) {
+        ui->maxSizeBox->setCurrentIndex(maxSizeIdx);
+    }
 }

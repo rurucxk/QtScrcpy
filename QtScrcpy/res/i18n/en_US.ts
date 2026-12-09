@@ -187,6 +187,133 @@
         <source>Advanced Display</source>
         <translation>Advanced Display</translation>
     </message>
+    <message>
+        <source>Advanced Config</source>
+        <translation>Advanced Config</translation>
+    </message>
+    <message>
+        <source>Application configuration</source>
+        <translation>Application configuration</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>Automatic</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>Language</translation>
+    </message>
+    <message>
+        <source>Window title</source>
+        <translation>Window title</translation>
+    </message>
+    <message>
+        <source>Push file path</source>
+        <translation>Push file path</translation>
+    </message>
+    <message>
+        <source>Unlimited</source>
+        <translation>Unlimited</translation>
+    </message>
+    <message>
+        <source>Maximum FPS</source>
+        <translation>Maximum FPS</translation>
+    </message>
+    <message>
+        <source>Render expired video frames</source>
+        <translation>Render expired video frames</translation>
+    </message>
+    <message>
+        <source>Software OpenGL</source>
+        <translation>Software OpenGL</translation>
+    </message>
+    <message>
+        <source>OpenGL ES</source>
+        <translation>OpenGL ES</translation>
+    </message>
+    <message>
+        <source>Desktop OpenGL</source>
+        <translation>Desktop OpenGL</translation>
+    </message>
+    <message>
+        <source>Takes effect after restarting QtScrcpy.</source>
+        <translation>Takes effect after restarting QtScrcpy.</translation>
+    </message>
+    <message>
+        <source>OpenGL backend</source>
+        <translation>OpenGL backend</translation>
+    </message>
+    <message>
+        <source>Device server path</source>
+        <translation>Device server path</translation>
+    </message>
+    <message>
+        <source>Use bundled ADB</source>
+        <translation>Use bundled ADB</translation>
+    </message>
+    <message>
+        <source>ADB executable</source>
+        <translation>ADB executable</translation>
+    </message>
+    <message>
+        <source>Codec options</source>
+        <translation>Codec options</translation>
+    </message>
+    <message>
+        <source>Codec name</source>
+        <translation>Codec name</translation>
+    </message>
+    <message>
+        <source>Log level</source>
+        <translation>Log level</translation>
+    </message>
+    <message>
+        <source>Open Config Directory</source>
+        <translation>Open Config Directory</translation>
+    </message>
+    <message>
+        <source>Open Keymap Directory</source>
+        <translation>Open Keymap Directory</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Save</translation>
+    </message>
+    <message>
+        <source>Save failed</source>
+        <translation>Save failed</translation>
+    </message>
+    <message>
+        <source>Unable to save config.ini.</source>
+        <translation>Unable to save config.ini.</translation>
+    </message>
+    <message>
+        <source>Configuration saved</source>
+        <translation>Configuration saved</translation>
+    </message>
+    <message>
+        <source>The settings were saved to config.ini. Restart QtScrcpy for all changes to take effect.</source>
+        <translation>The settings were saved to config.ini. Restart QtScrcpy for all changes to take effect.</translation>
+    </message>
+    <message>
+        <source>Open directory failed</source>
+        <translation>Open directory failed</translation>
+    </message>
+</context>
+<context>
+    <name>PresetConfigDialog</name>
+    <message>
+        <source>Settings</source>
+        <translation>Settings</translation>
+    </message>
+    <message>
+        <source>Encoding Optimization Level</source>
+        <translation>Encoding Optimization Level</translation>
+    </message>
+    <message>
+        <source>Profile:</source>
+        <translation>Profile:</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>
@@ -506,6 +633,14 @@
         <translation>show toolbar</translation>
     </message>
     <message>
+        <source>Quit the app when the window is closed instead of hiding it to the system tray</source>
+        <translation>Quit the app when the window is closed instead of hiding it to the system tray</translation>
+    </message>
+    <message>
+        <source>quit on close</source>
+        <translation>quit on close</translation>
+    </message>
+    <message>
         <source>record save path:</source>
         <translation>record save path:</translation>
     </message>
@@ -520,6 +655,26 @@
     <message>
         <source>refresh</source>
         <translation>refresh</translation>
+    </message>
+    <message>
+        <source>Codec Mode:</source>
+        <translation>Codec Mode:</translation>
+    </message>
+    <message>
+        <source>Default (Auto)</source>
+        <translation>Default (Auto)</translation>
+    </message>
+    <message>
+        <source>Encoder selection: Default uses system auto-select; presets enable vendor-specific tuning.</source>
+        <translation>Encoder selection: Default uses system auto-select; presets enable vendor-specific tuning.</translation>
+    </message>
+    <message>
+        <source>Encoder Settings...</source>
+        <translation>Encoder Settings...</translation>
+    </message>
+    <message>
+        <source>Open encoder advanced settings: optimization levels for visual quality and performance.</source>
+        <translation>Open encoder advanced settings: optimization levels for visual quality and performance.</translation>
     </message>
 </context>
 </TS>

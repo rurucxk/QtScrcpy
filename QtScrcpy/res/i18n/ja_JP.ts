@@ -187,6 +187,133 @@
         <source>Advanced Display</source>
         <translation>高度な表示</translation>
     </message>
+    <message>
+        <source>Advanced Config</source>
+        <translation>高度な設定</translation>
+    </message>
+    <message>
+        <source>Application configuration</source>
+        <translation>アプリケーション設定</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>自動</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>言語</translation>
+    </message>
+    <message>
+        <source>Window title</source>
+        <translation>ウィンドウタイトル</translation>
+    </message>
+    <message>
+        <source>Push file path</source>
+        <translation>ファイル送信先</translation>
+    </message>
+    <message>
+        <source>Unlimited</source>
+        <translation>無制限</translation>
+    </message>
+    <message>
+        <source>Maximum FPS</source>
+        <translation>最大 FPS</translation>
+    </message>
+    <message>
+        <source>Render expired video frames</source>
+        <translation>期限切れの動画フレームを描画</translation>
+    </message>
+    <message>
+        <source>Software OpenGL</source>
+        <translation>ソフトウェア OpenGL</translation>
+    </message>
+    <message>
+        <source>OpenGL ES</source>
+        <translation>OpenGL ES</translation>
+    </message>
+    <message>
+        <source>Desktop OpenGL</source>
+        <translation>デスクトップ OpenGL</translation>
+    </message>
+    <message>
+        <source>Takes effect after restarting QtScrcpy.</source>
+        <translation>QtScrcpy の再起動後に有効になります。</translation>
+    </message>
+    <message>
+        <source>OpenGL backend</source>
+        <translation>OpenGL バックエンド</translation>
+    </message>
+    <message>
+        <source>Device server path</source>
+        <translation>デバイス側サーバーパス</translation>
+    </message>
+    <message>
+        <source>Use bundled ADB</source>
+        <translation>同梱 ADB を使用</translation>
+    </message>
+    <message>
+        <source>ADB executable</source>
+        <translation>ADB 実行ファイル</translation>
+    </message>
+    <message>
+        <source>Codec options</source>
+        <translation>コーデックオプション</translation>
+    </message>
+    <message>
+        <source>Codec name</source>
+        <translation>コーデック名</translation>
+    </message>
+    <message>
+        <source>Log level</source>
+        <translation>ログレベル</translation>
+    </message>
+    <message>
+        <source>Open Config Directory</source>
+        <translation>設定ディレクトリを開く</translation>
+    </message>
+    <message>
+        <source>Open Keymap Directory</source>
+        <translation>キーマップディレクトリを開く</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>保存</translation>
+    </message>
+    <message>
+        <source>Save failed</source>
+        <translation>保存に失敗しました</translation>
+    </message>
+    <message>
+        <source>Unable to save config.ini.</source>
+        <translation>config.ini を保存できません。</translation>
+    </message>
+    <message>
+        <source>Configuration saved</source>
+        <translation>設定を保存しました</translation>
+    </message>
+    <message>
+        <source>The settings were saved to config.ini. Restart QtScrcpy for all changes to take effect.</source>
+        <translation>設定を config.ini に保存しました。すべての変更を反映するには QtScrcpy を再起動してください。</translation>
+    </message>
+    <message>
+        <source>Open directory failed</source>
+        <translation>ディレクトリを開けませんでした</translation>
+    </message>
+</context>
+<context>
+    <name>PresetConfigDialog</name>
+    <message>
+        <source>Settings</source>
+        <translation>設定</translation>
+    </message>
+    <message>
+        <source>Encoding Optimization Level</source>
+        <translation>エンコード最適化レベル</translation>
+    </message>
+    <message>
+        <source>Profile:</source>
+        <translation>プロファイル：</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>
@@ -506,6 +633,14 @@
         <translation>ツールバーを表示</translation>
     </message>
     <message>
+        <source>Quit the app when the window is closed instead of hiding it to the system tray</source>
+        <translation>ウィンドウを閉じたときに、システムトレイに隠さずにアプリを終了します</translation>
+    </message>
+    <message>
+        <source>quit on close</source>
+        <translation>閉じたら終了</translation>
+    </message>
+    <message>
         <source>record save path:</source>
         <translation>録画の保存先:</translation>
     </message>
@@ -520,6 +655,26 @@
     <message>
         <source>refresh</source>
         <translation>更新</translation>
+    </message>
+    <message>
+        <source>Codec Mode:</source>
+        <translation>コーデックモード：</translation>
+    </message>
+    <message>
+        <source>Default (Auto)</source>
+        <translation>デフォルト（自動）</translation>
+    </message>
+    <message>
+        <source>Encoder selection: Default uses system auto-select; presets enable vendor-specific tuning.</source>
+        <translation>エンコーダー選択：デフォルトはシステム自動選択。プリセットはベンダー固有のチューニングを有効にします。</translation>
+    </message>
+    <message>
+        <source>Open encoder advanced settings: optimization levels for visual quality and performance.</source>
+        <translation>エンコーダーの詳細設定を開く：画質とパフォーマンスの最適化レベル。</translation>
+    </message>
+    <message>
+        <source>Encoder Settings...</source>
+        <translation>エンコーダー設定...</translation>
     </message>
 </context>
 </TS>
