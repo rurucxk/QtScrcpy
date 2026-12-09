@@ -26,6 +26,7 @@
 #include <QVBoxLayout>
 #include <QWindow>
 #include <QtWidgets/QHBoxLayout>
+#include <algorithm>
 
 #if defined(Q_OS_WIN32)
 #include <Windows.h>
@@ -239,7 +240,6 @@ void VideoForm::initFilePanel()
 
     m_fileList = new QListWidget(m_filePanel);
     m_fileList->setSelectionMode(QAbstractItemView::ExtendedSelection);
-    m_fileList->setUniformItemSizes(true);
     panelLayout->addWidget(m_fileList, 1);
 
     m_fileStatus = new QLabel(m_filePanel);
@@ -306,18 +306,22 @@ bool VideoForm::eventFilter(QObject *watched, QEvent *event)
 void VideoForm::sortFileList()
 {
     const auto selected = m_fileList->selectedItems();
-    m_fileList->sortItems(m_fileSortBtn->isChecked() ? Qt::DescendingOrder : Qt::AscendingOrder);
     auto *current = m_fileList->currentItem();
-    QList<QListWidgetItem *> directories;
-    QList<QListWidgetItem *> files;
+    QList<QListWidgetItem *> items;
     while (m_fileList->count() > 0) {
-        auto *item = m_fileList->takeItem(0);
-        (item->data(FILE_DIRECTORY_ROLE).toBool() ? directories : files).append(item);
+        items.append(m_fileList->takeItem(0));
     }
-    for (auto *item : directories) {
-        m_fileList->addItem(item);
-    }
-    for (auto *item : files) {
+    const bool descending = m_fileSortBtn->isChecked();
+    std::stable_sort(items.begin(), items.end(), [descending](const QListWidgetItem *left, const QListWidgetItem *right) {
+        const bool directory = left->data(FILE_DIRECTORY_ROLE).toBool();
+        if (directory != right->data(FILE_DIRECTORY_ROLE).toBool()) {
+            return directory;
+        }
+        const int order = QString::localeAwareCompare(left->data(FILE_NAME_ROLE).toString(),
+                                                      right->data(FILE_NAME_ROLE).toString());
+        return descending ? order > 0 : order < 0;
+    });
+    for (auto *item : items) {
         m_fileList->addItem(item);
     }
     if (current) {
@@ -424,7 +428,31 @@ void VideoForm::loadFilePath(const QString &path)
     m_pendingLocalPath.clear();
     m_fileOperation = FO_LIST;
     setFileBusy(true, tr("loading..."));
-    const QString command = QString("set -o pipefail && ls -1Ap -- %1 | base64").arg(shellQuote(normalized));
+    // No file name contains '/', so even embedded newlines cannot split a record at '//\n'.
+    const QString command = QStringLiteral(R"(set -o pipefail && cd %1 && {
+        [ -r . ] || exit 1
+        format='%f/%y/%n//'
+        list_batch() {
+            if rows=$(stat -c "$format" "$@" 2>/dev/null); then
+                printf '%s\n' "$rows"
+            else
+                for entry do
+                    stat -c "$format" "$entry" 2>/dev/null && continue
+                    [ -e "$entry" ] || [ -L "$entry" ] || continue
+                    mode=8000
+                    if [ -d "$entry" ] && [ ! -L "$entry" ]; then mode=4000; fi
+                    printf '%s/-/%s//\n' "$mode" "$entry"
+                done
+            fi
+        }
+        set --
+        for entry in ./* ./.[!.]* ./..?*; do
+            [ -e "$entry" ] || [ -L "$entry" ] || continue
+            set -- "$@" "$entry"
+            if [ "$#" -eq 128 ]; then list_batch "$@"; set --; fi
+        done
+        if [ "$#" -gt 0 ]; then list_batch "$@"; fi
+    } | base64)").arg(shellQuote(normalized));
     m_fileAdb->execute(m_serial, QStringList() << "shell" << command);
 }
 
@@ -617,20 +645,24 @@ void VideoForm::onFileAdbResult(int processResult)
         m_filePathEdit->setText(remotePath);
         m_fileList->clear();
         const QStringList entries = QString::fromUtf8(QByteArray::fromBase64(output.toLatin1()))
-                                        .split('\n', Qt::SkipEmptyParts);
-        for (QString name : entries) {
-            if (name.endsWith('\r')) {
-                name.chop(1);
+                                        .split(QStringLiteral("//\n"), Qt::SkipEmptyParts);
+        for (const QString &entry : entries) {
+            const int modeEnd = entry.indexOf('/');
+            const int nameStart = entry.indexOf(QStringLiteral("/./"), modeEnd + 1);
+            bool validMode = false;
+            const uint mode = entry.left(modeEnd).toUInt(&validMode, 16);
+            if (!validMode || modeEnd < 0 || nameStart < 0) {
+                continue;
             }
-            const bool directory = name.endsWith('/');
-            if (directory) {
-                name.chop(1);
-            }
+            const bool directory = (mode & 0170000) == 0040000;
+            const QString name = entry.mid(nameStart + 3);
             if (!isValidChildName(name)) {
                 continue;
             }
+            const QString modified = entry.mid(modeEnd + 1, nameStart - modeEnd - 1).left(19);
+            const QString label = modified == "-" ? name : name + '\n' + modified;
             auto *item = new QListWidgetItem(
-                style()->standardIcon(directory ? QStyle::SP_DirIcon : QStyle::SP_FileIcon), name, m_fileList);
+                style()->standardIcon(directory ? QStyle::SP_DirIcon : QStyle::SP_FileIcon), label, m_fileList);
             item->setData(FILE_NAME_ROLE, name);
             item->setData(FILE_DIRECTORY_ROLE, directory);
         }

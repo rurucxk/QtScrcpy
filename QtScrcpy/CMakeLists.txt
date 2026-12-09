@@ -11,6 +11,7 @@ cmake_minimum_required(VERSION 3.19 FATAL_ERROR)
 # QC Custom config
 set(QC_PROJECT_NAME "QtScrcpy")
 # Read version numbers from file
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/appversion")
 file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/appversion QC_FILE_VERSION)
 set(QC_PROJECT_VERSION ${QC_FILE_VERSION})
 
@@ -249,11 +250,15 @@ set(QC_MAIN_SOURCES
 # plantform file
 if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
     # Define VERSION macros for .rc file
+    set(QC_VERSION_REVISION 0)
+    if(NOT "${PROJECT_VERSION_TWEAK}" STREQUAL "")
+        set(QC_VERSION_REVISION ${PROJECT_VERSION_TWEAK})
+    endif()
     add_compile_definitions(
         VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
         VERSION_MINOR=${PROJECT_VERSION_MINOR}
         VERSION_PATCH=${PROJECT_VERSION_PATCH}
-        VERSION_RC_STR="${VERSION_MAJOR}.${VERSION_MINOR}.${VERSION_PATCH}"
+        VERSION_REVISION=${QC_VERSION_REVISION}
     )
     set(QC_PLANTFORM_SOURCES
         "${CMAKE_CURRENT_SOURCE_DIR}/res/${PROJECT_NAME}.rc"
@@ -290,6 +295,7 @@ endif()
 
 
 add_executable(${PROJECT_NAME} ${QC_RUNTIME_TYPE} ${QC_PROJECT_SOURCES})
+target_compile_definitions(${PROJECT_NAME} PRIVATE QTSCRCPY_VERSION="${PROJECT_VERSION}")
 
 # Log compile definitions
 if(ENABLE_DETAILED_LOGS)

@@ -137,17 +137,8 @@ int main(int argc, char *argv[])
     }
 #endif
 
-    // windows下通过qmake VERSION变量或者rc设置版本号和应用名称后，这里可以直接拿到
-    // mac下拿到的是CFBundleVersion的值
-    qDebug() << a.applicationVersion();
+    a.setApplicationVersion(QStringLiteral(QTSCRCPY_VERSION));
     qDebug() << a.applicationName();
-
-    //update version
-    QStringList versionList = QCoreApplication::applicationVersion().split(".");
-    if (versionList.size() >= 3) {
-        QString version = versionList[0] + "." + versionList[1] + "." + versionList[2];
-        a.setApplicationVersion(version);
-    }
 
     installTranslator();
 #if defined(Q_OS_WIN32) || defined(Q_OS_MACOS)
@@ -184,7 +175,7 @@ int main(int argc, char *argv[])
 
     qInfo() << QObject::tr("This software is completely open source and free. Use it at your own risk. You can download it at the "
             "following address:");
-    qInfo() << QString("QtScrcpy %1 <https://github.com/barry-ran/QtScrcpy>").arg(QCoreApplication::applicationVersion());
+    qInfo() << "QtScrcpy <https://github.com/barry-ran/QtScrcpy>";
 
     qInfo() << QObject::tr("If you need more professional batch control mirror software, you can try the following software:");
     qInfo() << QString(QObject::tr("QuickMirror") + " <https://lrbnfell4p.feishu.cn/drive/folder/KviYfz5uFlpUT8dXgdjccmfUnse>");

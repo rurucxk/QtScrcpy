@@ -228,7 +228,7 @@ void Dialog::initUI()
     setAttribute(Qt::WA_DeleteOnClose);
     //setWindowFlags(windowFlags() | Qt::WindowMinimizeButtonHint | Qt::WindowCloseButtonHint | Qt::CustomizeWindowHint);
 
-    setWindowTitle(Config::getInstance().getTitle());
+    setWindowTitle(Config::getInstance().getTitle() + " v" + QCoreApplication::applicationVersion());
 #ifdef Q_OS_LINUX
     // Set window icon (inherits from application icon set in main.cpp)
     // If application icon was set, this will use it automatically
@@ -1292,7 +1292,7 @@ void Dialog::onDeviceConnected(bool success, const QString &serial, const QStrin
     if (name.isEmpty()) {
         name = Config::getInstance().getTitle();
     }
-    videoForm->setWindowTitle(name + "-" + serial);
+    videoForm->setWindowTitle("QtScrcpy v" + QCoreApplication::applicationVersion() + " | " + name + "-" + serial);
     videoForm->updateShowSize(size);
 
     bool deviceVer = size.height() > size.width();
