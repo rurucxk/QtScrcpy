@@ -352,6 +352,8 @@
 </context>
 <context>
     <name>ToolForm</name>
+    <message><source>Toolbar scale</source><translation>工具栏缩放</translation></message>
+    <message><source>Auto fit</source><translation>自动适应</translation></message>
     <message>
         <source>Tool</source>
         <translation>工具</translation>
@@ -479,6 +481,8 @@
 </context>
 <context>
     <name>VideoForm</name>
+    <message><source>Name</source><translation>名称</translation></message>
+    <message><source>Date modified</source><translation>修改时间</translation></message>
     <message>
         <source>OK</source>
         <translation>确定</translation>

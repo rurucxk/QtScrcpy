@@ -18,8 +18,8 @@ class FileHandler;
 class QYUVOpenGLWidget;
 class QLabel;
 class QLineEdit;
-class QListWidget;
-class QListWidgetItem;
+class QTreeWidget;
+class QTreeWidgetItem;
 class MetalVideoWidget;
 class QPushButton;
 class QSplitter;
@@ -67,7 +67,7 @@ private:
     void refreshFileList();
     void uploadFile();
     void downloadFile();
-    void openFile(QListWidgetItem *item);
+    void openFile(QTreeWidgetItem *item);
     void createDirectory();
     void removeFile();
     void sortFileList();
@@ -133,7 +133,7 @@ private:
     QPointer<QSplitter> m_splitter;
     QPointer<QWidget> m_filePanel;
     QPointer<QLineEdit> m_filePathEdit;
-    QPointer<QListWidget> m_fileList;
+    QPointer<QTreeWidget> m_fileList;
     QPointer<QLabel> m_fileStatus;
     QPointer<QLabel> m_fileToolTip;
     QPointer<QPushButton> m_fileUpBtn;

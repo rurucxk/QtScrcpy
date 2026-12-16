@@ -30,6 +30,7 @@ public:
     bool isHost();
 
 protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
     void mousePressEvent(QMouseEvent *event);
     void mouseReleaseEvent(QMouseEvent *event);
     void mouseMoveEvent(QMouseEvent *event);
@@ -65,6 +66,7 @@ private:
     void initStyle();
     void updateGroupControl();
     void updateCameraMode();
+    void fitToWindow();
     QList<QPushButton *> toolbarButtons() const;
     void applyToolbarOrder(const QStringList &order, const QStringList &hiddenButtons);
     void showToolbarContextMenu(const QPoint &pos);
@@ -76,6 +78,8 @@ private:
     QString m_serial;
     QStringList m_defaultToolbarOrder;
     QStringList m_hiddenToolbarButtons;
+    int m_toolbarScale = 0;
+    int m_buttonHeight = 0;
     bool m_showTouch = false;
     bool m_cameraTorch = false;
     bool m_isHost = false;

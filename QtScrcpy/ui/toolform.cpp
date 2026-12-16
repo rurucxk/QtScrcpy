@@ -9,6 +9,9 @@
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QScreen>
+#include <QWindow>
 #include <QSet>
 #include <QShowEvent>
 #include <QHBoxLayout>
@@ -24,6 +27,17 @@
 ToolForm::ToolForm(QWidget *adsorbWidget, AdsorbPositions adsorbPos) : MagneticWidget(adsorbWidget, adsorbPos), ui(new Ui::ToolForm)
 {
     ui->setupUi(this);
+    auto *buttons = new QWidget;
+    buttons->setLayout(ui->verticalLayout);
+    auto *scroll = new QScrollArea(this);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setWidgetResizable(true);
+    scroll->setWidget(buttons);
+    auto *outer = new QVBoxLayout(this);
+    outer->setContentsMargins(0, 0, 0, 0);
+    outer->addWidget(scroll);
     setWindowFlags(windowFlags() | Qt::FramelessWindowHint);
     //setWindowFlags(windowFlags() & ~Qt::WindowMinMaxButtonsHint);
 
@@ -34,6 +48,7 @@ ToolForm::ToolForm(QWidget *adsorbWidget, AdsorbPositions adsorbPos) : MagneticW
         m_defaultToolbarOrder.append(button->objectName());
     }
     const UserBootConfig config = Config::getInstance().getUserBootConfig();
+    m_toolbarScale = config.toolbarScale;
     applyToolbarOrder(config.toolbarOrder, config.hiddenToolbarButtons);
 
     setContextMenuPolicy(Qt::CustomContextMenu);
@@ -123,9 +138,27 @@ void ToolForm::showToolbarContextMenu(const QPoint &pos)
 {
     auto *source = qobject_cast<QWidget *>(sender());
     QMenu menu(this);
+    auto *scaleMenu = menu.addMenu(tr("Toolbar scale"));
+    for (int scale : {0, 70, 80, 90, 100, 110, 125}) {
+        auto *action = scaleMenu->addAction(scale ? QString::number(scale) + "%" : tr("Auto fit"));
+        action->setCheckable(true);
+        action->setChecked(scale == m_toolbarScale);
+        action->setData(scale);
+    }
     QAction *editAction = menu.addAction(tr("adjust toolbar order"));
-    if (menu.exec((source ? source : this)->mapToGlobal(pos)) == editAction) {
+    auto *selected = menu.exec((source ? source : this)->mapToGlobal(pos));
+    if (selected == editAction) {
         editToolbarOrder();
+    } else if (selected && selected->data().isValid()) {
+        UserBootConfig config = Config::getInstance().getUserBootConfig();
+        config.toolbarScale = selected->data().toInt();
+        Config::getInstance().setUserBootConfig(config);
+        for (QWidget *widget : QApplication::topLevelWidgets()) {
+            if (auto *toolbar = qobject_cast<ToolForm *>(widget)) {
+                toolbar->m_toolbarScale = config.toolbarScale;
+                toolbar->fitToWindow();
+            }
+        }
     }
 }
 
@@ -261,8 +294,47 @@ void ToolForm::updateCameraMode()
     setButtonVisible(ui->cameraTorchBtn, camera);
     setButtonVisible(ui->cameraZoomOutBtn, camera);
     setButtonVisible(ui->cameraZoomInBtn, camera);
-    ui->verticalLayout->activate();
-    resize(width(), sizeHint().height());
+    fitToWindow();
+}
+
+void ToolForm::fitToWindow()
+{
+    const auto *video = parentWidget();
+    int available = video->frameGeometry().height();
+    if (video->windowHandle() && video->windowHandle()->screen()) {
+        available = qMin(available, video->windowHandle()->screen()->availableGeometry().height());
+    }
+
+    const auto buttons = toolbarButtons();
+    int count = 0;
+    for (auto *button : buttons) {
+        if (!button->isHidden()) {
+            ++count;
+        }
+    }
+    const int rowHeight = (available - 6) / qMax(1, count);
+    const int buttonHeight = m_toolbarScale ? qRound(28 * qBound(70, m_toolbarScale, 125) / 100.0)
+                                           : qBound(20, rowHeight - 2, 28);
+    auto *layout = ui->verticalLayout;
+    layout->setContentsMargins(5, 3, 5, 3);
+    layout->setSpacing(qBound(2, rowHeight - buttonHeight, 6));
+    if (buttonHeight != m_buttonHeight) {
+        m_buttonHeight = buttonHeight;
+        layout->parentWidget()->setStyleSheet(QString("QPushButton { min-height: %1px; max-height: %1px; "
+                                                     "min-width: %1px; font-size: %2px; }")
+                                                 .arg(buttonHeight - 2).arg(qRound(buttonHeight * 0.7)));
+    }
+    layout->activate();
+    const int contentHeight = layout->sizeHint().height();
+    resize(buttonHeight + 20 + (contentHeight > available ? 12 : 0), qMin(available, contentHeight));
+}
+
+bool ToolForm::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == parentWidget() && event->type() == QEvent::Resize) {
+        fitToWindow();
+    }
+    return MagneticWidget::eventFilter(watched, event);
 }
 
 void ToolForm::initStyle()
@@ -335,6 +407,7 @@ void ToolForm::mouseMoveEvent(QMouseEvent *event)
 void ToolForm::showEvent(QShowEvent *event)
 {
     Q_UNUSED(event)
+    fitToWindow();
     qDebug() << "show event";
 }
 

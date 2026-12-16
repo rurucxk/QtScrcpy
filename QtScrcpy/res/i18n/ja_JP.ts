@@ -352,6 +352,8 @@
 </context>
 <context>
     <name>ToolForm</name>
+    <message><source>Toolbar scale</source><translation>ツールバーの倍率</translation></message>
+    <message><source>Auto fit</source><translation>自動調整</translation></message>
     <message>
         <source>Tool</source>
         <translation>ツール</translation>
@@ -479,6 +481,8 @@
 </context>
 <context>
     <name>VideoForm</name>
+    <message><source>Name</source><translation>名前</translation></message>
+    <message><source>Date modified</source><translation>更新日時</translation></message>
     <message>
         <source>file does not exist</source>
         <translation>ファイルが存在しません</translation>

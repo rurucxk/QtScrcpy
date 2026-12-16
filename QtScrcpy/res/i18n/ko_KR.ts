@@ -352,6 +352,8 @@
 </context>
 <context>
     <name>ToolForm</name>
+    <message><source>Toolbar scale</source><translation>도구 모음 배율</translation></message>
+    <message><source>Auto fit</source><translation>자동 맞춤</translation></message>
     <message>
         <source>Tool</source>
         <translation>도구</translation>
@@ -487,6 +489,8 @@
 </context>
 <context>
     <name>VideoForm</name>
+    <message><source>Name</source><translation>이름</translation></message>
+    <message><source>Date modified</source><translation>수정한 날짜</translation></message>
     <message>
         <source>file does not exist</source>
         <translation>파일이 존재하지 않습니다</translation>

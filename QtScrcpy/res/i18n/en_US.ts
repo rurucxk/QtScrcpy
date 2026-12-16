@@ -352,6 +352,8 @@
 </context>
 <context>
     <name>ToolForm</name>
+    <message><source>Toolbar scale</source><translation>Toolbar scale</translation></message>
+    <message><source>Auto fit</source><translation>Auto fit</translation></message>
     <message>
         <source>Tool</source>
         <translation>Tool</translation>
@@ -479,6 +481,8 @@
 </context>
 <context>
     <name>VideoForm</name>
+    <message><source>Name</source><translation>Name</translation></message>
+    <message><source>Date modified</source><translation>Date modified</translation></message>
     <message>
         <source>file does not exist</source>
         <translation>file does not exist</translation>

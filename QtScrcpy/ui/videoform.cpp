@@ -10,7 +10,8 @@
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
-#include <QListWidget>
+#include <QHeaderView>
+#include <QTreeWidget>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QMouseEvent>
@@ -47,8 +48,7 @@
 #endif
 
 namespace {
-const int FILE_PANEL_DEFAULT_WIDTH = 320;
-const int FILE_NAME_ROLE = Qt::UserRole;
+const int FILE_PANEL_DEFAULT_WIDTH = 360;
 const int FILE_DIRECTORY_ROLE = Qt::UserRole + 1;
 
 QString shellQuote(const QString &value)
@@ -238,7 +238,13 @@ void VideoForm::initFilePanel()
                                  "border-radius: 4px; padding: 5px 7px;");
     m_fileToolTip->hide();
 
-    m_fileList = new QListWidget(m_filePanel);
+    m_fileList = new QTreeWidget(m_filePanel);
+    m_fileList->setHeaderLabels({tr("Name"), tr("Date modified")});
+    m_fileList->setRootIsDecorated(false);
+    m_fileList->setUniformRowHeights(true);
+    m_fileList->header()->setStretchLastSection(false);
+    m_fileList->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    m_fileList->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     m_fileList->setSelectionMode(QAbstractItemView::ExtendedSelection);
     panelLayout->addWidget(m_fileList, 1);
 
@@ -277,8 +283,8 @@ void VideoForm::initFilePanel()
     connect(m_fileDownloadBtn, &QPushButton::clicked, this, &VideoForm::downloadFile);
     connect(m_fileMkdirBtn, &QPushButton::clicked, this, &VideoForm::createDirectory);
     connect(m_fileRemoveBtn, &QPushButton::clicked, this, &VideoForm::removeFile);
-    connect(m_fileList, &QListWidget::itemDoubleClicked, this, &VideoForm::openFile);
-    connect(m_fileList, &QListWidget::itemSelectionChanged, this, [this]() { updateFileButtons(); });
+    connect(m_fileList, &QTreeWidget::itemDoubleClicked, this, &VideoForm::openFile);
+    connect(m_fileList, &QTreeWidget::itemSelectionChanged, this, [this]() { updateFileButtons(); });
     updateFileButtons();
 }
 
@@ -307,25 +313,19 @@ void VideoForm::sortFileList()
 {
     const auto selected = m_fileList->selectedItems();
     auto *current = m_fileList->currentItem();
-    QList<QListWidgetItem *> items;
-    while (m_fileList->count() > 0) {
-        items.append(m_fileList->takeItem(0));
-    }
+    auto items = m_fileList->invisibleRootItem()->takeChildren();
     const bool descending = m_fileSortBtn->isChecked();
-    std::stable_sort(items.begin(), items.end(), [descending](const QListWidgetItem *left, const QListWidgetItem *right) {
-        const bool directory = left->data(FILE_DIRECTORY_ROLE).toBool();
-        if (directory != right->data(FILE_DIRECTORY_ROLE).toBool()) {
+    std::stable_sort(items.begin(), items.end(), [descending](const QTreeWidgetItem *left, const QTreeWidgetItem *right) {
+        const bool directory = left->data(0, FILE_DIRECTORY_ROLE).toBool();
+        if (directory != right->data(0, FILE_DIRECTORY_ROLE).toBool()) {
             return directory;
         }
-        const int order = QString::localeAwareCompare(left->data(FILE_NAME_ROLE).toString(),
-                                                      right->data(FILE_NAME_ROLE).toString());
+        const int order = QString::localeAwareCompare(left->text(0), right->text(0));
         return descending ? order > 0 : order < 0;
     });
-    for (auto *item : items) {
-        m_fileList->addItem(item);
-    }
+    m_fileList->addTopLevelItems(items);
     if (current) {
-        m_fileList->setCurrentItem(current, QItemSelectionModel::NoUpdate);
+        m_fileList->setCurrentItem(current, 0, QItemSelectionModel::NoUpdate);
     }
     for (auto *item : selected) {
         item->setSelected(true);
@@ -389,6 +389,9 @@ void VideoForm::setFilePanelVisible(bool visible, bool persist)
     if (!isFullScreen()) {
         m_filePanel->setVisible(visible);
         if (changed) {
+            if (!visible) {
+                setMinimumWidth(qMax(0, minimumWidth() - panelWidth));
+            }
             resize(qMax(1, width() + (visible ? panelWidth : -panelWidth)), height());
             if (visible) {
                 m_splitter->setSizes(QList<int>() << qMax(1, width() - panelWidth) << FILE_PANEL_DEFAULT_WIDTH);
@@ -399,7 +402,7 @@ void VideoForm::setFilePanelVisible(bool visible, bool persist)
 
     if (m_toolForm) {
         m_toolForm->setFilePanelVisible(visible);
-        m_toolForm->move(pos().x() + geometry().width(), pos().y() + 30);
+        m_toolForm->move(pos().x() + geometry().width(), pos().y());
     }
     if (persist) {
         UserBootConfig config = Config::getInstance().getUserBootConfig();
@@ -487,10 +490,10 @@ void VideoForm::downloadFile()
 {
     const auto selected = m_fileList->selectedItems();
     auto *item = selected.size() == 1 ? selected.first() : nullptr;
-    if (!item || item->data(FILE_DIRECTORY_ROLE).toBool() || m_fileOperation != FO_NONE) {
+    if (!item || item->data(0, FILE_DIRECTORY_ROLE).toBool() || m_fileOperation != FO_NONE) {
         return;
     }
-    const QString name = item->data(FILE_NAME_ROLE).toString();
+    const QString name = item->text(0);
     const QString localPath = QFileDialog::getSaveFileName(this, tr("download file"), QDir::home().filePath(name));
     if (localPath.isEmpty()) {
         return;
@@ -503,13 +506,13 @@ void VideoForm::downloadFile()
     m_fileAdb->execute(m_serial, QStringList() << "pull" << m_pendingRemotePath << localPath);
 }
 
-void VideoForm::openFile(QListWidgetItem *item)
+void VideoForm::openFile(QTreeWidgetItem *item)
 {
     if (!item || m_fileOperation != FO_NONE) {
         return;
     }
-    const QString name = item->data(FILE_NAME_ROLE).toString();
-    if (item->data(FILE_DIRECTORY_ROLE).toBool()) {
+    const QString name = item->text(0);
+    if (item->data(0, FILE_DIRECTORY_ROLE).toBool()) {
         loadFilePath(remoteChildPath(name));
         return;
     }
@@ -557,14 +560,14 @@ void VideoForm::removeFile()
     QStringList paths;
     QStringList commands;
     for (auto *item : selected) {
-        const QString name = item->data(FILE_NAME_ROLE).toString();
+        const QString name = item->text(0);
         const QString remotePath = remoteChildPath(name);
         if (!isValidChildName(name) || remotePath == "/" || normalizeRemotePath(remotePath).isEmpty()) {
             return;
         }
         paths.append(remotePath);
         commands.append(QString("rm %1 -- %2")
-                            .arg(item->data(FILE_DIRECTORY_ROLE).toBool() ? "-r" : "-f", shellQuote(remotePath)));
+                            .arg(item->data(0, FILE_DIRECTORY_ROLE).toBool() ? "-r" : "-f", shellQuote(remotePath)));
     }
     QMessageBox confirmation(QMessageBox::Question, tr("delete"),
         paths.size() == 1 ? tr("Delete %1?\nThis action cannot be undone.").arg(paths.first())
@@ -592,7 +595,7 @@ void VideoForm::updateFileButtons()
     }
     const bool busy = m_fileOperation != FO_NONE;
     const auto selected = m_fileList->selectedItems();
-    const bool fileSelected = selected.size() == 1 && !selected.first()->data(FILE_DIRECTORY_ROLE).toBool();
+    const bool fileSelected = selected.size() == 1 && !selected.first()->data(0, FILE_DIRECTORY_ROLE).toBool();
     m_fileUpBtn->setEnabled(!busy && m_currentFilePath != "/");
     m_fileRefreshBtn->setEnabled(!busy);
     m_fileSortBtn->setEnabled(!busy);
@@ -660,14 +663,13 @@ void VideoForm::onFileAdbResult(int processResult)
                 continue;
             }
             const QString modified = entry.mid(modeEnd + 1, nameStart - modeEnd - 1).left(19);
-            const QString label = modified == "-" ? name : name + '\n' + modified;
-            auto *item = new QListWidgetItem(
-                style()->standardIcon(directory ? QStyle::SP_DirIcon : QStyle::SP_FileIcon), label, m_fileList);
-            item->setData(FILE_NAME_ROLE, name);
-            item->setData(FILE_DIRECTORY_ROLE, directory);
+            auto *item = new QTreeWidgetItem(m_fileList, {name, directory || modified == "-" ? QString() : modified});
+            item->setIcon(0, style()->standardIcon(directory ? QStyle::SP_DirIcon : QStyle::SP_FileIcon));
+            item->setToolTip(0, name);
+            item->setData(0, FILE_DIRECTORY_ROLE, directory);
         }
         sortFileList();
-        m_fileStatus->setText(tr("%1 items").arg(m_fileList->count()));
+        m_fileStatus->setText(tr("%1 items").arg(m_fileList->topLevelItemCount()));
         updateFileButtons();
         return;
     }
@@ -847,7 +849,7 @@ void VideoForm::showToolForm(bool show)
         m_toolForm->setWindowOnTop(top);
     }
     m_toolForm->setFilePanelVisible(m_showFilePanel);
-    m_toolForm->move(pos().x() + geometry().width(), pos().y() + 30);
+    m_toolForm->move(pos().x() + geometry().width(), pos().y());
     m_toolForm->setVisible(show);
 }
 
