@@ -90,6 +90,8 @@ public:
     void deleteGroup(const QString &serial);
 
     // IP history methods
+    QString lastWifiAddress() const;
+    void saveLastWifiAddress(const QString &address);
     void saveIpHistory(const QString &ip);
     QStringList getIpHistory(); 
     void clearIpHistory();

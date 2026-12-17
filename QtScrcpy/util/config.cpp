@@ -138,6 +138,7 @@
 
 // IP history
 #define IP_HISTORY_KEY "IpHistory"
+#define LAST_WIFI_ADDRESS_KEY "LastWifiAddress"
 #define IP_HISTORY_DEF ""
 #define IP_HISTORY_MAX 10
 
@@ -515,6 +516,17 @@ QString Config::getTitle()
     return title;
 }
 
+QString Config::lastWifiAddress() const
+{
+    return m_userData->value(LAST_WIFI_ADDRESS_KEY).toString();
+}
+
+void Config::saveLastWifiAddress(const QString &address)
+{
+    m_userData->setValue(LAST_WIFI_ADDRESS_KEY, address);
+    m_userData->sync();
+}
+
 void Config::saveIpHistory(const QString &ip)
 {
     QStringList ipList = getIpHistory();
@@ -543,6 +555,7 @@ QStringList Config::getIpHistory()
 
 void Config::clearIpHistory()
 {
+    m_userData->remove(LAST_WIFI_ADDRESS_KEY);
     m_userData->remove(IP_HISTORY_KEY);
     m_userData->sync();
 }
@@ -575,6 +588,7 @@ QStringList Config::getPortHistory()
 
 void Config::clearPortHistory()
 {
+    m_userData->remove(LAST_WIFI_ADDRESS_KEY);
     m_userData->remove(PORT_HISTORY_KEY);
     m_userData->sync();
 }

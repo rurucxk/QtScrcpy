@@ -94,6 +94,8 @@ private:
     QString getGameScript(const QString &fileName);
     void slotActivated(QSystemTrayIcon::ActivationReason reason);
     int findDeviceFromeSerialBox(bool wifi);
+    void handleWifiResult(qsc::AdbProcess::ADB_EXEC_RESULT result);
+    void finishWifiConnect(const QString &error = QString());
     quint32 getBitRate();
     const QString &getServerPath();
     void initAdvancedConfigUi(QWidget *parent);
@@ -118,6 +120,10 @@ protected:
 private:
     Ui::Widget *ui;
     qsc::AdbProcess m_adb;
+    qsc::AdbProcess *m_wifiAdb = nullptr;
+    QString m_wifiUsb;
+    QString m_wifiAddress;
+    int m_wifiAttempts = 0;
     QSystemTrayIcon *m_hideIcon;
     QGroupBox *m_advancedDisplayGroup = nullptr;
     QComboBox *m_configLanguageBox = nullptr;

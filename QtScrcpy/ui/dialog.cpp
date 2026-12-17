@@ -10,6 +10,7 @@
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QHostAddress>
 #include <QGuiApplication>
 #include <QKeyEvent>
 #include <QComboBox>
@@ -1362,6 +1363,9 @@ void Dialog::on_adbCommandBtn_clicked()
 
 void Dialog::on_stopAdbBtn_clicked()
 {
+    if (m_wifiAdb) {
+        finishWifiConnect(tr("Wi-Fi connection cancelled"));
+    }
     m_adb.kill();
 }
 
@@ -1464,39 +1468,139 @@ int Dialog::findDeviceFromeSerialBox(bool wifi)
 
 void Dialog::on_wifiConnectBtn_clicked()
 {
-    on_stopAllServerBtn_clicked();
-    delayMs(200);
-
-    on_updateDevice_clicked();
-    delayMs(200);
-
-    int firstUsbDevice = findDeviceFromeSerialBox(false);
-    if (-1 == firstUsbDevice) {
-        qWarning() << "No use device is found!";
+    if (m_wifiAdb) {
         return;
     }
-    ui->serialBox->setCurrentIndex(firstUsbDevice);
+    m_autoConnectPending = false;
+    ui->wifiConnectBtn->setEnabled(false);
+    m_wifiUsb = ui->serialBox->currentText().trimmed();
+    m_wifiAddress.clear();
+    m_wifiAttempts = 0;
+    auto *adb = new qsc::AdbProcess(this);
+    m_wifiAdb = adb;
+    connect(adb, &qsc::AdbProcess::adbProcessResult, this, &Dialog::handleWifiResult);
+    QTimer::singleShot(15000, adb, [this, adb]() {
+        if (m_wifiAdb == adb) {
+            finishWifiConnect(tr("Wi-Fi connection timed out. Check Wi-Fi and reconnect USB."));
+        }
+    });
+    m_wifiAdb->execute("", {"devices"});
+}
 
-    on_getIPBtn_clicked();
-    delayMs(200);
-
-    on_startAdbdBtn_clicked();
-    delayMs(1000);
-
-    on_wirelessConnectBtn_clicked();
-    delayMs(2000);
-
-    on_updateDevice_clicked();
-    delayMs(200);
-
-    int firstWifiDevice = findDeviceFromeSerialBox(true);
-    if (-1 == firstWifiDevice) {
-        qWarning() << "No wifi device is found!";
+void Dialog::handleWifiResult(qsc::AdbProcess::ADB_EXEC_RESULT result)
+{
+    if (!m_wifiAdb || result == qsc::AdbProcess::AER_SUCCESS_START) {
         return;
     }
-    ui->serialBox->setCurrentIndex(firstWifiDevice);
+    const auto args = m_wifiAdb->arguments();
+    const bool ok = result == qsc::AdbProcess::AER_SUCCESS_EXEC;
+    if (result == qsc::AdbProcess::AER_ERROR_MISSING_BINARY || result == qsc::AdbProcess::AER_ERROR_START) {
+        finishWifiConnect(tr("Could not start ADB"));
+        return;
+    }
 
-    on_startServerBtn_clicked();
+    if (args.value(0) == "connect") {
+        // Some adb versions exit successfully even when the connection was refused.
+        m_wifiAdb->execute("", {"devices"});
+        return;
+    }
+    if (args.contains("shell")) {
+        static const QRegularExpression inet(R"(\binet\s+(?:addr:)?(\d{1,3}(?:\.\d{1,3}){3})\b)");
+        const QString ip = ok ? inet.match(m_wifiAdb->getStdOut()).captured(1) : QString();
+        if (QHostAddress(ip).protocol() != QAbstractSocket::IPv4Protocol || ip == "0.0.0.0") {
+            if (args.contains("ip")) {
+                m_wifiAdb->execute(m_wifiUsb, {"shell", "ifconfig", "wlan0"});
+            } else {
+                finishWifiConnect(tr("No Wi-Fi IP found. Connect the device to Wi-Fi."));
+            }
+            return;
+        }
+        m_wifiAddress = ip + ":5555";
+        ui->deviceIpEdt->setEditText(ip);
+        ui->devicePortEdt->setEditText("5555");
+        m_wifiAdb->execute("", {"devices"});
+        return;
+    }
+    if (!ok) {
+        finishWifiConnect(tr("ADB command failed") + " " + m_wifiAdb->getErrorOut());
+        return;
+    }
+
+    if (args.value(0) == "devices") {
+        const auto devices = m_wifiAdb->getDevicesSerialFromStdOut();
+        if (m_wifiAddress.isEmpty()) {
+            const QString selected = m_wifiUsb;
+            m_wifiUsb.clear();
+            for (const auto &serial : devices) {
+                if (serial.contains(':') || serial.startsWith("emulator-") || serial.contains("_adb-tls-connect")) {
+                    continue;
+                }
+                if (m_wifiUsb.isEmpty() || serial == selected) {
+                    m_wifiUsb = serial;
+                }
+            }
+            if (!m_wifiUsb.isEmpty()) {
+                m_wifiAdb->execute(m_wifiUsb, {"shell", "ip", "-o", "-4", "addr", "show", "wlan0"});
+                return;
+            }
+            m_wifiAddress = Config::getInstance().lastWifiAddress();
+            if (m_wifiAddress.isEmpty() && devices.contains(selected)
+                    && QHostAddress(selected.section(':', 0, 0)).protocol() == QAbstractSocket::IPv4Protocol
+                    && selected.section(':', 1, 1).toUShort() != 0) {
+                m_wifiAddress = selected;
+            }
+            if (m_wifiAddress.isEmpty()) {
+                finishWifiConnect(tr("Connect the device by USB for the first Wi-Fi connection."));
+                return;
+            }
+        }
+
+        if (devices.contains(m_wifiAddress)) {
+            const QString address = m_wifiAddress;
+            Config::getInstance().saveLastWifiAddress(address);
+            saveIpHistory(address.section(':', 0, 0));
+            savePortHistory(address.section(':', 1, 1));
+            if (ui->serialBox->findText(address) < 0) {
+                ui->serialBox->addItem(address);
+                ui->connectedPhoneList->addItem(Config::getInstance().getNickName(address) + "-" + address);
+            }
+            ui->serialBox->setCurrentIndex(ui->serialBox->findText(address));
+            finishWifiConnect();
+            auto &manager = qsc::IDeviceManage::getInstance();
+            if (!manager.getDevice(address)) {
+                manager.disconnectDevice(m_wifiUsb);
+                on_startServerBtn_clicked();
+            }
+            return;
+        }
+        if (!m_wifiUsb.isEmpty() && m_wifiAttempts == 0) {
+            m_wifiAdb->execute(m_wifiUsb, {"tcpip", "5555"});
+            return;
+        }
+    }
+
+    if (m_wifiAttempts >= 8) {
+        finishWifiConnect(tr("Cannot connect to %1. Check Wi-Fi and reconnect USB.").arg(m_wifiAddress));
+        return;
+    }
+    const int delay = m_wifiAttempts++ == 0 ? 0 : 600;
+    auto *adb = m_wifiAdb;
+    QTimer::singleShot(delay, adb, [this, adb]() {
+        if (m_wifiAdb == adb) {
+            adb->execute("", {"connect", m_wifiAddress});
+        }
+    });
+}
+
+void Dialog::finishWifiConnect(const QString &error)
+{
+    m_wifiAdb->disconnect(this);
+    m_wifiAdb->deleteLater();
+    m_wifiAdb = nullptr;
+    ui->wifiConnectBtn->setEnabled(true);
+    if (!error.isEmpty()) {
+        outLog(error);
+    }
 }
 
 void Dialog::on_connectedPhoneList_itemDoubleClicked(QListWidgetItem *item)

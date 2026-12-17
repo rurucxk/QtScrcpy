@@ -3,6 +3,13 @@
 <TS version="2.1" language="zh_CN">
 <context>
     <name>Dialog</name>
+    <message><source>Wi-Fi connection cancelled</source><translation>已取消 Wi-Fi 连接</translation></message>
+    <message><source>Wi-Fi connection timed out. Check Wi-Fi and reconnect USB.</source><translation>Wi-Fi 连接超时，请检查网络并重新插入 USB 线。</translation></message>
+    <message><source>Could not start ADB</source><translation>无法启动 ADB，请检查 ADB 路径。</translation></message>
+    <message><source>No Wi-Fi IP found. Connect the device to Wi-Fi.</source><translation>未获取到设备 IP，请确认设备已连接 Wi-Fi。</translation></message>
+    <message><source>ADB command failed</source><translation>ADB 命令执行失败</translation></message>
+    <message><source>Connect the device by USB for the first Wi-Fi connection.</source><translation>首次使用一键 Wi-Fi 连接，请先通过 USB 连接设备并允许调试。</translation></message>
+    <message><source>Cannot connect to %1. Check Wi-Fi and reconnect USB.</source><translation>无法连接 %1，请确认电脑和设备在同一局域网，再插上 USB 线重试。</translation></message>
     <message>
         <source>show</source>
         <translation>显示</translation>
